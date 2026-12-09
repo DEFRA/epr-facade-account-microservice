@@ -48,22 +48,25 @@ public class AccountsManagementController(
         var sendInviteResponse = await accountService.SaveInviteAsync(invitation);
         var inviteToken = await sendInviteResponse.Content.ReadAsStringAsync();
 
+        if (sendInviteResponse.StatusCode == HttpStatusCode.BadRequest)
+        {
+            var problemType = GetProblemType(inviteToken);
+
+            if (problemType == InviteUserProblemTypes.UserAlreadyEnrolled)
+            {
+                logger.LogError("User already invited");
+                return Problem("User already invited", statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (problemType == InviteUserProblemTypes.UserNotInSameOrganisation)
+            {
+                logger.LogError("Invited user doesn't belong to the same organisation");
+                return Problem("Invited user doesn't belong to the same organisation", statusCode: StatusCodes.Status400BadRequest);
+            }
+        }
+
         var invitedUserEmail = invitation.InvitedUser.Email;
-        if (sendInviteResponse.StatusCode == HttpStatusCode.BadRequest &&
-            (inviteToken.Contains($"User '{invitedUserEmail}' is already invited") ||
-             inviteToken.Contains($"Invited user '{invitedUserEmail}' is enrolled already")))
-        {
-            logger.LogError("User already invited");
-            return Problem("User already invited", statusCode: StatusCodes.Status400BadRequest);
-        }
-            
-        if (sendInviteResponse.StatusCode == HttpStatusCode.BadRequest &&
-            inviteToken.Contains($"Invited user '{invitedUserEmail}' doesn't belong to the same organisation"))
-        {
-            logger.LogError("Invited user doesn't belong to the same organisation");
-            return Problem("Invited user doesn't belong to the same organisation", statusCode: StatusCodes.Status400BadRequest);
-        }
-            
+
         if (!sendInviteResponse.IsSuccessStatusCode || string.IsNullOrWhiteSpace(inviteToken))
         {
             logger.LogError("Failed to save invitation");
@@ -116,5 +119,37 @@ public class AccountsManagementController(
         }
             
         return NoContent();
+    }
+
+    private static string? GetProblemType(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+
+            return root.ValueKind == JsonValueKind.Object &&
+                   root.TryGetProperty("type", out var type) &&
+                   type.ValueKind == JsonValueKind.String
+                ? type.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // These values must match the problem "type" values returned by the backend
+    // (epr-backend-account-microservice) for invite-user validation failures.
+    private static class InviteUserProblemTypes
+    {
+        public const string UserAlreadyEnrolled = "invite-user/user-already-enrolled";
+        public const string UserNotInSameOrganisation = "invite-user/user-not-in-same-organisation";
     }
 }
