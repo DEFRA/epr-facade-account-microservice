@@ -159,6 +159,32 @@ public class AccountsManagementControllerTests
     }
 
     [TestMethod]
+    [DataRow("", DisplayName = "Empty body")]
+    [DataRow("   ", DisplayName = "Whitespace body")]
+    [DataRow("[\"invite-user/user-already-enrolled\"]", DisplayName = "JSON array")]
+    [DataRow("\"invite-user/user-already-enrolled\"", DisplayName = "JSON string")]
+    [DataRow("{\"title\":\"No type property\"}", DisplayName = "Object without type")]
+    [DataRow("{\"type\":123}", DisplayName = "Non-string type")]
+    [DataRow("{\"type\":null}", DisplayName = "Null type")]
+    public async Task ShouldReturnInternalServerError_When_BackendBadRequestBodyHasNoProblemType(string body)
+    {
+        // Arrange
+        var accountInvitationModel = _fixture.Create<AccountInvitationModel>();
+        accountInvitationModel.InvitedUser.Rolekey = "Basic.Admin";
+        SetupSaveInviteResponse(HttpStatusCode.BadRequest, body);
+
+        // Act
+        var result = await _sut.InviteUser(accountInvitationModel) as ObjectResult;
+
+        // Assert
+        result.Should().NotBeNull();
+        result!.StatusCode.Should().Be(500);
+        result.Value.Should().BeOfType<ProblemDetails>()
+            .Which.Detail.Should().Be("Failed to save invitation");
+        _mockMessagingService.Verify(x => x.SendInviteToUser(It.IsAny<InviteUserEmailInput>()), Times.Never);
+    }
+
+    [TestMethod]
     public async Task AccountsController_ShouldCallEmailService_WhenInvitationCreatedForAdmin()
     {
         // Arrange
