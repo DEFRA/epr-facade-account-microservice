@@ -1,0 +1,22 @@
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    open-pull-requests-limit: 10
+    schedule:
+      interval: daily
+      time: '10:30'
+      timezone: 'Europe/London'
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'
+    groups:
+      # The build and production stages use paired DefraDigital images whose tags should stay on the same version.
+      docker-defradigital:
+        patterns:
+          - 'defradigital/*'
