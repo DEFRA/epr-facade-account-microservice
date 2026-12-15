@@ -77,68 +77,110 @@ public class AccountsManagementControllerTests
     }
     
     [TestMethod]
-    public async Task ShouldReturnBadRequest_When_UserWasInvitedBefore()
+    public async Task ShouldReturnBadRequest_When_BackendProblemTypeIsUserAlreadyEnrolled()
     {
         // Arrange
         var accountInvitationModel = _fixture.Create<AccountInvitationModel>();
         accountInvitationModel.InvitedUser.Rolekey = "Basic.Admin";
-        var sendInviteResponse = _fixture.Create<Task<HttpResponseMessage>>();
-        sendInviteResponse.Result.StatusCode = HttpStatusCode.BadRequest;
-        sendInviteResponse.Result.Content = new StringContent($"User '{accountInvitationModel.InvitedUser.Email}' is already invited");
-
-        _mockAccountServiceMock.Setup(x => x.SaveInviteAsync(It.IsAny<AccountInvitationModel>()))
-            .Returns(sendInviteResponse);
+        SetupSaveInviteResponse(HttpStatusCode.BadRequest, BackendProblemBody(
+            "invite-user/user-already-enrolled",
+            "Invited user id '11111111-1111-1111-1111-111111111111' is enrolled already."));
 
         // Act
         var result = await _sut.InviteUser(accountInvitationModel) as ObjectResult;
 
         // Assert
         result.Should().NotBeNull();
-        result?.StatusCode.Should().Be(400);
+        result!.StatusCode.Should().Be(400);
+        result.Value.Should().BeOfType<ProblemDetails>()
+            .Which.Detail.Should().Be("User already invited");
         _mockMessagingService.Verify(x => x.SendInviteToUser(It.IsAny<InviteUserEmailInput>()), Times.Never);
     }
-    
+
     [TestMethod]
-    public async Task ShouldReturnBadRequest_When_UserWasEnrolledAlready()
+    public async Task ShouldReturnBadRequest_When_BackendProblemTypeIsUserNotInSameOrganisation()
     {
         // Arrange
         var accountInvitationModel = _fixture.Create<AccountInvitationModel>();
         accountInvitationModel.InvitedUser.Rolekey = "Basic.Admin";
-        var sendInviteResponse = _fixture.Create<Task<HttpResponseMessage>>();
-        sendInviteResponse.Result.StatusCode = HttpStatusCode.BadRequest;
-        sendInviteResponse.Result.Content = new StringContent($"Invited user '{accountInvitationModel.InvitedUser.Email}' is enrolled already");
-
-        _mockAccountServiceMock.Setup(x => x.SaveInviteAsync(It.IsAny<AccountInvitationModel>()))
-            .Returns(sendInviteResponse);
+        SetupSaveInviteResponse(HttpStatusCode.BadRequest, BackendProblemBody(
+            "invite-user/user-not-in-same-organisation",
+            "Invited user id '11111111-1111-1111-1111-111111111111' doesn't belong to the same organisation."));
 
         // Act
         var result = await _sut.InviteUser(accountInvitationModel) as ObjectResult;
 
         // Assert
         result.Should().NotBeNull();
-        result?.StatusCode.Should().Be(400);
+        result!.StatusCode.Should().Be(400);
+        result.Value.Should().BeOfType<ProblemDetails>()
+            .Which.Detail.Should().Be("Invited user doesn't belong to the same organisation");
         _mockMessagingService.Verify(x => x.SendInviteToUser(It.IsAny<InviteUserEmailInput>()), Times.Never);
     }
-    
+
     [TestMethod]
-    public async Task ShouldReturnBadRequest_When_UserDoesNotBelongToSameOrganisation()
+    public async Task ShouldReturnInternalServerError_When_BackendBadRequestHasUnrecognisedProblemType()
     {
         // Arrange
         var accountInvitationModel = _fixture.Create<AccountInvitationModel>();
         accountInvitationModel.InvitedUser.Rolekey = "Basic.Admin";
-        var sendInviteResponse = _fixture.Create<Task<HttpResponseMessage>>();
-        sendInviteResponse.Result.StatusCode = HttpStatusCode.BadRequest;
-        sendInviteResponse.Result.Content = new StringContent($"Invited user '{accountInvitationModel.InvitedUser.Email}' doesn't belong to the same organisation");
-
-        _mockAccountServiceMock.Setup(x => x.SaveInviteAsync(It.IsAny<AccountInvitationModel>()))
-            .Returns(sendInviteResponse);
+        SetupSaveInviteResponse(HttpStatusCode.BadRequest, BackendProblemBody(
+            "invite-user/something-else",
+            "Some other validation failure."));
 
         // Act
         var result = await _sut.InviteUser(accountInvitationModel) as ObjectResult;
 
         // Assert
         result.Should().NotBeNull();
-        result?.StatusCode.Should().Be(400);
+        result!.StatusCode.Should().Be(500);
+        result.Value.Should().BeOfType<ProblemDetails>()
+            .Which.Detail.Should().Be("Failed to save invitation");
+        _mockMessagingService.Verify(x => x.SendInviteToUser(It.IsAny<InviteUserEmailInput>()), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task ShouldReturnInternalServerError_When_BackendBadRequestBodyIsNotJson()
+    {
+        // Arrange
+        var accountInvitationModel = _fixture.Create<AccountInvitationModel>();
+        accountInvitationModel.InvitedUser.Rolekey = "Basic.Admin";
+        SetupSaveInviteResponse(HttpStatusCode.BadRequest, "this is not json");
+
+        // Act
+        var result = await _sut.InviteUser(accountInvitationModel) as ObjectResult;
+
+        // Assert
+        result.Should().NotBeNull();
+        result!.StatusCode.Should().Be(500);
+        result.Value.Should().BeOfType<ProblemDetails>()
+            .Which.Detail.Should().Be("Failed to save invitation");
+        _mockMessagingService.Verify(x => x.SendInviteToUser(It.IsAny<InviteUserEmailInput>()), Times.Never);
+    }
+
+    [TestMethod]
+    [DataRow("", DisplayName = "Empty body")]
+    [DataRow("   ", DisplayName = "Whitespace body")]
+    [DataRow("[\"invite-user/user-already-enrolled\"]", DisplayName = "JSON array")]
+    [DataRow("\"invite-user/user-already-enrolled\"", DisplayName = "JSON string")]
+    [DataRow("{\"title\":\"No type property\"}", DisplayName = "Object without type")]
+    [DataRow("{\"type\":123}", DisplayName = "Non-string type")]
+    [DataRow("{\"type\":null}", DisplayName = "Null type")]
+    public async Task ShouldReturnInternalServerError_When_BackendBadRequestBodyHasNoProblemType(string body)
+    {
+        // Arrange
+        var accountInvitationModel = _fixture.Create<AccountInvitationModel>();
+        accountInvitationModel.InvitedUser.Rolekey = "Basic.Admin";
+        SetupSaveInviteResponse(HttpStatusCode.BadRequest, body);
+
+        // Act
+        var result = await _sut.InviteUser(accountInvitationModel) as ObjectResult;
+
+        // Assert
+        result.Should().NotBeNull();
+        result!.StatusCode.Should().Be(500);
+        result.Value.Should().BeOfType<ProblemDetails>()
+            .Which.Detail.Should().Be("Failed to save invitation");
         _mockMessagingService.Verify(x => x.SendInviteToUser(It.IsAny<InviteUserEmailInput>()), Times.Never);
     }
 
@@ -402,4 +444,19 @@ public class AccountsManagementControllerTests
             _mockAccountServiceMock.Setup(x => x.SaveInviteAsync(It.IsAny<AccountInvitationModel>())).Returns(sendInviteResponse);
         }
     }
+
+    private void SetupSaveInviteResponse(HttpStatusCode statusCode, string body)
+    {
+        _mockAccountServiceMock.Setup(x => x.SaveInviteAsync(It.IsAny<AccountInvitationModel>()))
+            .ReturnsAsync(() => new HttpResponseMessage(statusCode) { Content = new StringContent(body) });
+    }
+
+    private static string BackendProblemBody(string type, string message) =>
+        JsonSerializer.Serialize(new
+        {
+            type,
+            title = "One or more validation errors occurred.",
+            status = 400,
+            errors = new Dictionary<string, string[]> { ["Email"] = [message] }
+        });
 }
