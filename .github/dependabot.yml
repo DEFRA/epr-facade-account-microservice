@@ -1,8 +1,16 @@
 version: 2
 
+registries:
+  epr-packaging-common:
+    type: nuget-feed
+    url: https://pkgs.dev.azure.com/defragovuk/RWD-CPR-EPR4P-ADO/_packaging/defra-epr-common/nuget/v3/index.json
+    token: ${{ secrets.EPR_COMMON_FEED_PAT }}
+
 updates:
   - package-ecosystem: nuget
     directory: /src/FacadeAccountCreation
+    registries:
+      - epr-packaging-common
     open-pull-requests-limit: 10
     schedule:
       interval: daily
