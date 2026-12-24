@@ -16,6 +16,26 @@ updates:
       interval: daily
       time: '10:30'
       timezone: 'Europe/London'
+    ignore:
+      # Stick to v10.x of .NET packages until we upgrade from .NET 10
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      # FluentAssertions v8+ needs a paid licence for commercial use; stay on v7
+      - dependency-name: "FluentAssertions"
+        update-types: ["version-update:semver-major"]
+    groups:
+      nuget-test-support:
+        patterns:
+          - 'MSTest.*'
+          - 'Microsoft.NET.Test.Sdk'
+          - 'AutoFixture*'
+          - 'coverlet.*'
+          - 'Moq'
+          - 'ILogger.Moq'
+          - 'FluentAssertions'
+          - 'RichardSzalay.MockHttp'
 
   - package-ecosystem: docker
     directory: /src/FacadeAccountCreation/FacadeAccountCreation.API
