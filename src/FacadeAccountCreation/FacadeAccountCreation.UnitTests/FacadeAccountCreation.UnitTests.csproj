@@ -32,7 +32,7 @@
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
         <PackageReference Include="RichardSzalay.MockHttp" Version="7.1.0" />
-        <PackageReference Include="SonarAnalyzer.CSharp" Version="10.15.0.120848" />
+        <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
     </ItemGroup>
 
     <ItemGroup>
